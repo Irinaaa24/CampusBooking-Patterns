@@ -1,6 +1,6 @@
 package ru.edu.campus.service;
 
-import ru.edu.campus.external.LegacyTimetableApi;
+import ru.edu.campus.model.OccupiedSlot;
 import ru.edu.campus.model.Booking;
 import ru.edu.campus.model.BookingRequest;
 import ru.edu.campus.model.EventType;
@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-
 /**
  * Deliberately monolithic starter implementation.
  * It behaves correctly for the existing scenarios, but changing requirements is painful.
@@ -24,14 +23,14 @@ import java.util.Map;
  */
 public final class BookingService {
     private final List<Room> rooms;
-    private final LegacyTimetableApi legacyApi;
+    private final RoomAvailabilityProvider availabilityProvider;
     private final List<Booking> bookings = new ArrayList<>();
     private final Map<EventType, RoomSelectionStrategy> strategies;
     private long nextId = 1;
 
-    public BookingService(List<Room> rooms, LegacyTimetableApi legacyApi) {
+    public BookingService(List<Room> rooms,RoomAvailabilityProvider availabilityProvider) {
         this.rooms = List.copyOf(rooms);
-        this.legacyApi = legacyApi;
+        this.availabilityProvider = availabilityProvider;
 
         this.strategies = Map.of(
                 EventType.LECTURE, new LectureStrategy(),
@@ -83,22 +82,20 @@ public final class BookingService {
     }
 
     private boolean isFree(Room room, BookingRequest request) {
-        // Legacy vendor returns text, but the service knows its format and parses it here.
-        Map<String, String> occupied = legacyApi.loadBusyHours(request.date().toString());
-        String text = occupied.getOrDefault(room.id(), "");
-        if (!text.isBlank()) {
-            for (String interval : text.split(";")) {
-                String[] parts = interval.trim().split("-");
-                LocalTime start = LocalTime.parse(parts[0]);
-                LocalTime end = LocalTime.parse(parts[1]);
-                if (overlap(request.start(), request.end(), start, end)) return false;
+        List<OccupiedSlot> occupiedSlots = availabilityProvider.getOccupiedSlots(request.date());
+        for (OccupiedSlot slot : occupiedSlots) {
+            if (slot.roomId().equals(room.id())
+                    && slot.date().equals(request.date())
+                    && overlap(request.start(), request.end(),
+                    slot.start(), slot.end())) {
+                return false;
             }
         }
         for (Booking current : bookings) {
             if (current.room().id().equals(room.id())
                     && current.request().date().equals(request.date())
                     && overlap(request.start(), request.end(),
-                               current.request().start(), current.request().end())) {
+                    current.request().start(), current.request().end())) {
                 return false;
             }
         }

@@ -2,16 +2,33 @@ package ru.edu.campus;
 
 import ru.edu.campus.data.DemoData;
 import ru.edu.campus.external.LegacyTimetableApi;
+import ru.edu.campus.external.ModernTimetableApi;
 import ru.edu.campus.model.BookingRequest;
 import ru.edu.campus.model.EventType;
 import ru.edu.campus.service.BookingService;
+import ru.edu.campus.service.LegacyTimetableAdapter;
+import ru.edu.campus.service.ModernTimetableAdapter;
 import ru.edu.campus.service.ReceiptFormatter;
+import ru.edu.campus.service.RoomAvailabilityProvider;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
 public final class App {
     public static void main(String[] args) {
-        BookingService bookingService = new BookingService(DemoData.rooms(), new LegacyTimetableApi());
+        String providerType = "modern";
+
+        RoomAvailabilityProvider availabilityProvider;
+
+        if (providerType.equalsIgnoreCase("modern")) {
+            availabilityProvider =
+                    new ModernTimetableAdapter(new ModernTimetableApi());
+        } else {
+            availabilityProvider =
+                    new LegacyTimetableAdapter(new LegacyTimetableApi());
+        }
+
+        BookingService bookingService =
+                new BookingService(DemoData.rooms(), availabilityProvider);
         ReceiptFormatter formatter = new ReceiptFormatter();
         LocalDate day = LocalDate.of(2026, 12, 1);
 
