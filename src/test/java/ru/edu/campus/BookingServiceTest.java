@@ -78,4 +78,17 @@ class BookingServiceTest {
         Booking booking = service.book(request(EventType.LECTURE, 25, "11:00", "12:00"));
         assertEquals("Booking #1 | Room A101 | 11:00-12:00", new ReceiptFormatter().format(booking));
     }
+    @Test
+    void hybridSelectsSmallestSuitableRoom() {
+        assertEquals("A101",
+                service.book(request(EventType.HYBRID, 25, "11:00", "12:00"))
+                        .room().id());
+    }
+
+    @Test
+    void hybridSkipsBusySmallestSuitableRoom() {
+        assertEquals("E201",
+                service.book(request(EventType.HYBRID, 25, "09:30", "10:00"))
+                        .room().id());
+    }
 }

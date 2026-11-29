@@ -5,7 +5,11 @@ import ru.edu.campus.model.Booking;
 import ru.edu.campus.model.BookingRequest;
 import ru.edu.campus.model.EventType;
 import ru.edu.campus.model.Room;
-import ru.edu.campus.model.RoomType;
+import ru.edu.campus.strategy.RoomSelectionStrategy;
+import ru.edu.campus.strategy.LectureStrategy;
+import ru.edu.campus.strategy.ExamStrategy;
+import ru.edu.campus.strategy.LabStrategy;
+import ru.edu.campus.strategy.HybridStrategy;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -22,39 +26,44 @@ public final class BookingService {
     private final List<Room> rooms;
     private final LegacyTimetableApi legacyApi;
     private final List<Booking> bookings = new ArrayList<>();
+    private final Map<EventType, RoomSelectionStrategy> strategies;
     private long nextId = 1;
 
     public BookingService(List<Room> rooms, LegacyTimetableApi legacyApi) {
         this.rooms = List.copyOf(rooms);
         this.legacyApi = legacyApi;
+
+        this.strategies = Map.of(
+                EventType.LECTURE, new LectureStrategy(),
+                EventType.EXAM, new ExamStrategy(),
+                EventType.LAB, new LabStrategy(),
+                EventType.HYBRID, new HybridStrategy()
+        );
     }
 
     public Booking book(BookingRequest request) {
+        RoomSelectionStrategy strategy = strategies.get(request.type());
+        if (strategy == null) {
+            throw new UnsupportedOperationException(
+                    "Event type not supported: " + request.type()
+            );
+        }
         List<Room> candidates = new ArrayList<>();
         for (Room room : rooms) {
-            boolean suitable;
-            if (request.type() == EventType.LECTURE) {
-                suitable = room.type() == RoomType.LECTURE_HALL
-                    && room.projector() && room.capacity() >= request.attendees();
-            } else if (request.type() == EventType.EXAM) {
-                suitable = room.type() == RoomType.LECTURE_HALL
-                    && room.capacity() >= request.attendees() * 2L;
-            } else if (request.type() == EventType.LAB) {
-                suitable = room.type() == RoomType.COMPUTER_LAB
-                    && room.capacity() >= request.attendees();
-            } else {
-                throw new UnsupportedOperationException("Event type not supported: " + request.type());
-            }
+            boolean suitable = strategy.isSuitable(room, request);
 
-            if (suitable && isFree(room, request)) candidates.add(room);
+            if (suitable && isFree(room, request)) {
+                candidates.add(room);
+            }
         }
         candidates.sort(Comparator.comparingInt(Room::capacity));
-        if (candidates.isEmpty()) throw new IllegalStateException("No suitable room available");
-
+        if (candidates.isEmpty()) {
+            throw new IllegalStateException("No suitable room available");
+        }
         Booking booking = new Booking(nextId++, candidates.get(0), request);
         bookings.add(booking);
         System.out.println("[notification] Confirmed " + booking.id()
-            + " for " + request.organizer());
+                + " for " + request.organizer());
         return booking;
     }
 
