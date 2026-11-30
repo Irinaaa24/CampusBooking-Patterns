@@ -12,6 +12,10 @@ import ru.edu.campus.service.ReceiptFormatter;
 import ru.edu.campus.service.RoomAvailabilityProvider;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import ru.edu.campus.observer.BookingEventPublisher;
+import ru.edu.campus.observer.NotificationSubscriber;
+import ru.edu.campus.observer.BookingLogSubscriber;
+import ru.edu.campus.observer.BookingStatisticsSubscriber;
 
 public final class App {
     public static void main(String[] args) {
@@ -27,8 +31,13 @@ public final class App {
                     new LegacyTimetableAdapter(new LegacyTimetableApi());
         }
 
+        BookingEventPublisher eventPublisher = new BookingEventPublisher();
+        eventPublisher.subscribe(new NotificationSubscriber());
+        eventPublisher.subscribe(new BookingLogSubscriber());
+        eventPublisher.subscribe(new BookingStatisticsSubscriber());
+
         BookingService bookingService =
-                new BookingService(DemoData.rooms(), availabilityProvider);
+                new BookingService(DemoData.rooms(), availabilityProvider, eventPublisher);
         ReceiptFormatter formatter = new ReceiptFormatter();
         LocalDate day = LocalDate.of(2026, 12, 1);
 
@@ -42,5 +51,7 @@ public final class App {
         System.out.println(formatter.format(lecture));
         System.out.println(formatter.format(exam));
         System.out.println(formatter.format(lab));
+        System.out.println("\n--- Booking cancellation ---");
+        bookingService.cancel(exam.id());
     }
 }

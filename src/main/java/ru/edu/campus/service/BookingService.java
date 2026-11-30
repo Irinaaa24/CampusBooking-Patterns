@@ -10,7 +10,7 @@ import ru.edu.campus.strategy.LectureStrategy;
 import ru.edu.campus.strategy.ExamStrategy;
 import ru.edu.campus.strategy.LabStrategy;
 import ru.edu.campus.strategy.HybridStrategy;
-
+import ru.edu.campus.observer.BookingEventPublisher;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,11 +26,19 @@ public final class BookingService {
     private final RoomAvailabilityProvider availabilityProvider;
     private final List<Booking> bookings = new ArrayList<>();
     private final Map<EventType, RoomSelectionStrategy> strategies;
+    private final BookingEventPublisher eventPublisher;
     private long nextId = 1;
 
-    public BookingService(List<Room> rooms,RoomAvailabilityProvider availabilityProvider) {
+    public BookingService(List<Room> rooms, RoomAvailabilityProvider availabilityProvider) {
+        this(rooms, availabilityProvider, new BookingEventPublisher());
+    }
+
+    public BookingService(List<Room> rooms,
+                          RoomAvailabilityProvider availabilityProvider,
+                          BookingEventPublisher eventPublisher) {
         this.rooms = List.copyOf(rooms);
         this.availabilityProvider = availabilityProvider;
+        this.eventPublisher = eventPublisher;
 
         this.strategies = Map.of(
                 EventType.LECTURE, new LectureStrategy(),
@@ -61,8 +69,7 @@ public final class BookingService {
         }
         Booking booking = new Booking(nextId++, candidates.get(0), request);
         bookings.add(booking);
-        System.out.println("[notification] Confirmed " + booking.id()
-                + " for " + request.organizer());
+        eventPublisher.publishBookingCreated(booking);
         return booking;
     }
 
@@ -70,7 +77,7 @@ public final class BookingService {
         for (int i = 0; i < bookings.size(); i++) {
             if (bookings.get(i).id() == bookingId) {
                 Booking removed = bookings.remove(i);
-                System.out.println("[notification] Cancelled " + removed.id());
+                eventPublisher.publishBookingCancelled(removed);
                 return true;
             }
         }
